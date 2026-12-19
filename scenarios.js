@@ -600,7 +600,7 @@ const SCENARIO_IMAGES = {
   olxListing:          "IMAGES/hand.png",
   mobileRepair:        "IMAGES/mobile.png",
   packersMovers:       "IMAGES/movers.png",
-  weddingVenue:        "IMAGEs/weddings.png",
+  weddingVenue:        "IMAGES/weddings.png",
   weddingPhotographer: "IMAGES/photo.png"
 };
 

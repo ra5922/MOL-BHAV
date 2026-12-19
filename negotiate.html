@@ -232,6 +232,37 @@
   .deal-btn:active{ transform:scale(.97); }
   .deal-btn.accept{ background:var(--yellow); border:none; color:var(--black); }
   .deal-btn.decline{ background:transparent; border:1.5px solid #fff; color:#fff; }
+
+  /* ---- extra animations ---- */
+  .header-card{ position:relative; }
+  .msg-row.you{ animation:bubbleInRight .35s cubic-bezier(.34,1.4,.64,1); transform-origin:100% 100%; }
+  .msg-row.them{ animation:bubbleInLeft .35s cubic-bezier(.34,1.4,.64,1); transform-origin:0 100%; }
+  @keyframes bubbleInRight{ from{ opacity:0; transform:translateX(24px) scale(.85); } to{ opacity:1; transform:none; } }
+  @keyframes bubbleInLeft{ from{ opacity:0; transform:translateX(-24px) scale(.85); } to{ opacity:1; transform:none; } }
+  .price-hero.flash-good{ animation:priceGood .9s ease; }
+  .price-hero.flash-bad{ animation:priceBad .7s ease; }
+  @keyframes priceGood{ 0%{ transform:scale(1); } 30%{ transform:scale(1.25); color:#067d32; } 100%{ transform:scale(1); } }
+  @keyframes priceBad{ 0%,100%{ transform:translateX(0); } 20%{ transform:translateX(-4px); color:#B04A3A; } 40%{ transform:translateX(4px); } 60%{ transform:translateX(-3px); } 80%{ transform:translateX(2px); } }
+  .price-delta{
+    position:absolute; right:16px; top:6px; font-family:'Rozha One', serif; font-size:16px;
+    color:#067d32; pointer-events:none; opacity:0; animation:deltaFloat 1.2s ease-out forwards;
+  }
+  .price-delta.bad{ color:#B04A3A; }
+  @keyframes deltaFloat{ 0%{ opacity:0; transform:translateY(14px); } 20%{ opacity:1; } 100%{ opacity:0; transform:translateY(-26px); } }
+  .header-card.hit{ animation:cardShake .4s ease; }
+  @keyframes cardShake{ 0%,100%{ transform:translateX(0); } 25%{ transform:translateX(-5px); } 50%{ transform:translateX(5px); } 75%{ transform:translateX(-3px); } }
+  .dropdown-menu.open .dropdown-item{ animation:itemIn .28s ease both; }
+  .dropdown-menu.open .dropdown-item:nth-child(2){ animation-delay:.04s; }
+  .dropdown-menu.open .dropdown-item:nth-child(3){ animation-delay:.08s; }
+  .dropdown-menu.open .dropdown-item:nth-child(4){ animation-delay:.12s; }
+  .dropdown-menu.open .dropdown-item:nth-child(5){ animation-delay:.16s; }
+  .dropdown-menu.open .dropdown-item:nth-child(6){ animation-delay:.2s; }
+  @keyframes itemIn{ from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:none; } }
+  .dropdown-item, .dropdown-toggle{ transition:transform .12s ease, background .2s ease; }
+  .dropdown-item:active:not(:disabled), .dropdown-toggle:active:not(:disabled){ transform:scale(.97); }
+  .bar-fill{ transition:width .8s cubic-bezier(.22,1,.36,1); }
+  .trust-marker{ transition:left .8s cubic-bezier(.34,1.4,.64,1); }
+  .mood-pop{ animation:avatarBounce .5s ease; }
   @media (prefers-reduced-motion: reduce){ *{ transition:none !important; animation:none !important; } }
 </style>
 </head>
@@ -469,7 +500,7 @@ confirmOverlay.addEventListener('click', function(e){ if(e.target===confirmOverl
       lastMove: null, firmStreak: 0, over: false, outcome: null, dealPrice: null,
       moveHistory: [], moveCount: {},
       usedFirm: false, trustHitLow: false, hintedCustom: false,
-      usedLineIdx: {}, busy: false,
+      usedLineIdx: {}, busy: false, chat: [],
       pendingDeal: false, pendingDealReason: null, pendingPrice: null, probeCount: 0
     };
   }
@@ -500,10 +531,30 @@ confirmOverlay.addEventListener('click', function(e){ if(e.target===confirmOverl
   // ============================================================
   // AI DIALOGUE — calls your server's /api/chat (Groq proxy)
   // ============================================================
+  // Past chat bubbles (player = user, owner = assistant), oldest first.
+  // The player's newest bubble is dropped because userMsg already carries it.
+  function buildMessages(playerText, userMsg){
+    let hist = (state.chat || []).slice();
+    if(hist.length && hist[hist.length-1].role==='user' && hist[hist.length-1].content===playerText) hist.pop();
+    hist = hist.slice(-10);
+    while(hist.length && hist[0].role!=='user') hist.shift(); // start with the player
+    // merge same-role neighbours so roles alternate
+    const merged = [];
+    hist.forEach(function(m){
+      const last = merged[merged.length-1];
+      if(last && last.role===m.role) last.content += ' ' + m.content;
+      else merged.push({ role:m.role, content:m.content });
+    });
+    const lastM = merged[merged.length-1];
+    if(lastM && lastM.role==='user'){ lastM.content += '\n' + userMsg; return merged; }
+    merged.push({ role:'user', content:userMsg });
+    return merged;
+  }
   async function generateOwnerLine(ctx){
     const sys = 'You are "'+ctx.roleLabel+'" in a real-life negotiation in India ('+ctx.scenarioTitle+'). '+
     ctx.voice+' '+
     'Reply the way this specific person would actually talk — not a generic negotiator. Vary sentence structure and word choice every single time.Most lines should have no Hindi word at all; never fall back on stock phrases like "final price" or "take it or leave it" out of habit, only if this exact moment truly calls for it. Write the line in English. If it fits this person\'s voice, you may drop in ONE single Hindi/Mumbai word for flavor (like fair enough, chalo, thik hai) — never a Hindi phrase or a full Hindi sentence, and never more than one such word per line. Good: "Arre, fair enough — I can do 150." Bad: "Thik hai bhai, kal tak ho jayega, 150 le lo." '+
+    'You can see the whole conversation so far. Remember what the other person already said (flaws they pointed out, promises, offers) and, when it fits, refer back to it naturally instead of repeating yourself. '+
     'One short line only, max 20 words. No stage directions, no quote marks, no markdown, no emoji. '+
     'Your mood right now is '+ctx.moodWord+' and you are '+ctx.urgencyHint+'. '+
     (ctx.askFmt ? 'Naturally work this figure into your line once: '+ctx.askFmt+'. ' : 'Do not mention any price or number in this reply. ')+
@@ -514,7 +565,7 @@ confirmOverlay.addEventListener('click', function(e){ if(e.target===confirmOverl
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ system: sys, messages: [{ role: 'user', content: userMsg }] })
+        body: JSON.stringify({ system: sys, messages: buildMessages(ctx.playerText, userMsg) })
       });
       const data = await response.json();
       if(!response.ok){
@@ -533,6 +584,33 @@ confirmOverlay.addEventListener('click', function(e){ if(e.target===confirmOverl
   // ============================================================
   // RENDER HEADER / CHAT
   // ============================================================
+  let shownPrice = null, priceRaf = null;
+  function animatePrice(target){
+    const from = shownPrice;
+    shownPrice = target;
+    if(from === null || from === target || window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      priceHero.textContent = fmt(target); return;
+    }
+    // good for the player = price moves toward their offer
+    const good = (state.scenario.direction === -1) ? target < from : target > from;
+    const diff = target - from;
+    priceHero.classList.remove('flash-good','flash-bad'); void priceHero.offsetWidth;
+    priceHero.classList.add(good ? 'flash-good' : 'flash-bad');
+    const tag = document.createElement('div');
+    tag.className = 'price-delta' + (good ? '' : ' bad');
+    tag.textContent = (diff>0?'+':'-') + fmt(Math.abs(diff));
+    const card = priceHero.closest('.header-card');
+    if(card){ card.appendChild(tag); setTimeout(function(){ tag.remove(); }, 1300); }
+    if(priceRaf) cancelAnimationFrame(priceRaf);
+    const t0 = performance.now(), dur = 700;
+    (function step(now){
+      const k = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      priceHero.textContent = fmt(from + (target - from) * e);
+      if(k < 1) priceRaf = requestAnimationFrame(step);
+      else priceHero.textContent = fmt(target);
+    })(t0);
+  }
   function renderHeader(){
     const sc = state.scenario;
     const face = moodFace(state.trust);
@@ -542,7 +620,7 @@ if(contactAvatar.textContent !== face){
 }
     contactName.textContent = sc.roleLabel;
     contactStatus.textContent = sc.urgencyHints[state.urgency] || '';
-    priceHero.textContent = fmt(state.ask);
+    animatePrice(state.ask);
     const gap = Math.abs(state.ask - state.offer);
     const progress = state.initialGap > 0 ? clamp(1-(gap/state.initialGap),0,1)*100 : 100;
     gapLabel.textContent = gapDescriptor(progress);
@@ -566,6 +644,7 @@ if(contactAvatar.textContent !== face){
     row.appendChild(bub);
     chatThread.appendChild(row);
     scrollChat();
+    if(state && state.chat) state.chat.push({ role: sender==='you' ? 'user' : 'assistant', content: text });
     if(sender==='you') soundSend();
     return row;
   }
@@ -666,6 +745,10 @@ row.appendChild(emo);
   }
   function reactToTrust(delta){
     if(delta>0) soundTrustUp(); else if(delta<0) soundTrustDown();
+    if(delta<0){
+      const card = document.querySelector('.header-card');
+      if(card){ card.classList.remove('hit'); void card.offsetWidth; card.classList.add('hit'); }
+    }
   }
   async function applyMove(move, playerText){
     state.round++;
