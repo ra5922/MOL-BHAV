@@ -451,6 +451,26 @@ confirmOverlay.addEventListener('click', function(e){ if(e.target===confirmOverl
   const params = new URLSearchParams(window.location.search);
   let scenarioKey = params.get('scenario');
   if(!scenarioKey || !SCENARIOS[scenarioKey]) scenarioKey = 'rent';
+  // ---- Versus mode: ?vs=<encoded challenge from a friend> ----
+  function decodeVersus(){
+    try{
+      const raw = params.get('vs');
+      if(!raw) return null;
+      const b64 = raw.replace(/-/g,'+').replace(/_/g,'/');
+      const j = JSON.parse(decodeURIComponent(escape(atob(b64))));
+      const num = function(v){ return (typeof v==='number' && isFinite(v)) ? v : null; };
+      const out = {
+        n: String(j.n || 'A friend').replace(/[<>]/g,'').slice(0,20) || 'A friend',
+        a: num(j.a), o: num(j.o), l: num(j.l), e: num(j.e),
+        u: (j.u==='high'||j.u==='medium'||j.u==='low') ? j.u : 'medium',
+        d: String(j.d||'medium'),
+        p: num(j.p)
+      };
+      if(out.a===null || out.o===null || out.l===null || out.e===null) return null;
+      return out;
+    }catch(e){ return null; }
+  }
+  const vsData = decodeVersus();
   // ============================================================
   // GAME STATE
   // ============================================================
@@ -463,6 +483,11 @@ confirmOverlay.addEventListener('click', function(e){ if(e.target===confirmOverl
     // If the briefing page saved the round it showed the player, reuse it so numbers match
     let saved = null;
     try{ saved = JSON.parse(sessionStorage.getItem('molbhav_round') || 'null'); }catch(e){}
+    if(!saved && vsData){
+      saved = { scenarioKey:key, difficulty: DIFFICULTIES[vsData.d] ? vsData.d : 'medium',
+        ask0: vsData.a, offer0: vsData.o, initialGap: Math.abs(vsData.a - vsData.o),
+        urgency: vsData.u, ownerLimit: vsData.l, effThreshold: vsData.e };
+    }
     if(saved && saved.scenarioKey === key){
       if(DIFFICULTIES[saved.difficulty]) diffKey = saved.difficulty;
     } else {
@@ -503,6 +528,7 @@ confirmOverlay.addEventListener('click', function(e){ if(e.target===confirmOverl
       usedLineIdx: {}, busy: false, chat: [],
       pendingDeal: false, pendingDealReason: null, pendingPrice: null, probeCount: 0
     };
+    state.vs = vsData;
   }
   function fillTemplate(str){
     if(!str) return '';
@@ -1066,7 +1092,9 @@ function showDealPrompt(){
       ownerLimit: state.ownerLimit,
       rounds: state.round,
       trust: state.trust,
-      moveHistory: state.moveHistory
+      moveHistory: state.moveHistory,
+      offer0: state.offer0, urgency: state.urgency, effThreshold: state.effThreshold,
+      versus: state.vs || null
     });
     window.location.href = 'end.html?scenario=' + state.scenarioKey;
   }
@@ -1109,6 +1137,9 @@ function showDealPrompt(){
       addBubble('them', fillTemplate(state.scenario.openingOwnerTemplate));
       setTimeout(function(){
         addBubble('you', fillTemplate(state.scenario.openingPlayerTemplate));
+        if(state.vs){
+          addCaption('Challenge from ' + state.vs.n + ': ' + (state.vs.p!==null ? ('they closed at ' + fmt(state.vs.p) + '. Can you beat it?') : 'they could not close a deal. Can you?'), true);
+        }
         addCaption(moodHintText());
         enableInput();
       }, 700);

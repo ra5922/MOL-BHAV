@@ -188,6 +188,24 @@
   .end-btn{ transition:transform .15s ease, background .2s ease, box-shadow .2s ease; }
   .end-btn.primary:hover{ box-shadow:0 6px 18px rgba(248,210,153,.35); transform:translateY(-1px); }
   .result-title{ animation:fadeSlideUp .5s ease both; }
+
+  /* ---- versus / challenge ---- */
+  .vs-card, .challenge-card{
+    width:100%; max-width:300px; margin:16px auto 0; padding:14px; border-radius:18px;
+    background:rgba(255,255,255,0.10); border:1px solid rgba(255,255,255,0.18); text-align:center;
+    animation:fadeSlideUp .5s ease both; animation-delay:.9s;
+  }
+  .vs-head{ font-family:'Rozha One', serif; font-size:24px; color:var(--yellow); margin:4px 0 12px; }
+  .vs-head.lose{ color:#F4A28C; }
+  .vs-cols{ display:flex; gap:10px; }
+  .vs-col{ flex:1; background:rgba(0,0,0,.18); border-radius:12px; padding:10px 6px; min-width:0; }
+  .vs-col.winner{ outline:2px solid var(--yellow); }
+  .vs-col b{ display:block; font-family:'Rozha One', serif; font-size:17px; font-weight:400; color:#fff; margin-top:4px; }
+  .vs-name{ display:block; font-size:9px; font-weight:800; letter-spacing:.8px; text-transform:uppercase; color:rgba(255,255,255,.55); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .challenge-card p{ font-size:12px; font-weight:700; color:rgba(255,255,255,.75); margin-bottom:10px; line-height:1.4; }
+  .challenge-input{ width:100%; padding:10px 14px; border-radius:999px; border:1.5px solid rgba(255,255,255,.3); background:rgba(255,255,255,.08); color:#fff; font:700 13px 'Manrope',sans-serif; text-align:center; outline:none; margin-bottom:10px; }
+  .challenge-input::placeholder{ color:rgba(255,255,255,.45); }
+  .challenge-input:focus{ border-color:var(--yellow); }
   @media (prefers-reduced-motion: reduce){ *{ transition:none !important; animation:none !important; } }
   /* ---- win celebration screen ---- */
   .phone.win-bg{
@@ -574,6 +592,84 @@ html += '</div>';
     btn.textContent = original; btn.disabled = false;
   }
 
+
+  // ============================================================
+  // VERSUS MODE: result vs a friend + challenge link
+  // ============================================================
+  function placeBeforeActions(el){
+    const a = endBody.querySelector('.end-actions');
+    if(a && a.parentNode) a.parentNode.insertBefore(el, a); else endBody.appendChild(el);
+  }
+  if(result.versus){
+    const v = result.versus, dir = result.direction === 1 ? 1 : -1;
+    const mine = hasDeal ? result.dealPrice : null, theirs = (v.p === null || v.p === undefined) ? null : v.p;
+    let outcomeKey;                       // 'win' | 'lose' | 'tie'
+    if(mine === null && theirs === null) outcomeKey = 'tie';
+    else if(mine === null) outcomeKey = 'lose';
+    else if(theirs === null) outcomeKey = 'win';
+    else if(mine === theirs) outcomeKey = 'tie';
+    else outcomeKey = ((dir === 1 ? mine > theirs : mine < theirs)) ? 'win' : 'lose';
+    const head = outcomeKey === 'win' ? 'You beat ' + v.n + '!' : outcomeKey === 'lose' ? v.n + ' wins this one' : "It's a tie";
+    const vcard = document.createElement('div');
+    vcard.className = 'vs-card';
+    vcard.innerHTML =
+      '<div class="reveal-eyebrow">Head to head</div>' +
+      '<div class="vs-head ' + (outcomeKey === 'lose' ? 'lose' : '') + '">' + escapeHtml(head) + '</div>' +
+      '<div class="vs-cols">' +
+        '<div class="vs-col ' + (outcomeKey === 'win' ? 'winner' : '') + '"><span class="vs-name">You</span><b>' + (mine === null ? 'No deal' : fmt(mine)) + '</b></div>' +
+        '<div class="vs-col ' + (outcomeKey === 'lose' ? 'winner' : '') + '"><span class="vs-name">' + escapeHtml(v.n) + '</span><b>' + (theirs === null ? 'No deal' : fmt(theirs)) + '</b></div>' +
+      '</div>';
+    const rc = endBody.querySelector('.reveal-card');
+    if(rc) rc.parentNode.insertBefore(vcard, rc); else placeBeforeActions(vcard);
+    if(outcomeKey === 'win') setTimeout(function(){ confettiBurst(50); }, 600);
+  }
+
+  if(result.offer0 !== undefined && result.offer0 !== null){
+    let savedName = '';
+    try{ savedName = localStorage.getItem('molbhav_playerName') || ''; }catch(e){}
+    const ccard = document.createElement('div');
+    ccard.className = 'challenge-card';
+    ccard.innerHTML =
+      '<div class="reveal-eyebrow">Versus mode</div>' +
+      '<p style="margin-top:6px;">Send a friend this exact deal, with the same starting prices. Whoever gets the better price wins.</p>' +
+      '<input class="challenge-input" id="challengeName" maxlength="20" placeholder="Your name" value="' + escapeHtml(savedName) + '">' +
+      '<button class="end-btn primary share-btn" id="challengeBtn" style="margin-top:0;">Challenge a friend</button>';
+    placeBeforeActions(ccard);
+    document.getElementById('challengeBtn').addEventListener('click', challengeFriend);
+  }
+
+  function b64url(str){
+    return btoa(unescape(encodeURIComponent(str))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  }
+  async function challengeFriend(){
+    const input = document.getElementById('challengeName');
+    const name = (input.value || '').replace(/[<>]/g,'').trim().slice(0,20) || 'A friend';
+    try{ localStorage.setItem('molbhav_playerName', name); }catch(e){}
+    const payload = {
+      n: name, a: result.startingAsk, o: result.offer0, l: result.ownerLimit, e: result.effThreshold,
+      u: result.urgency, d: result.difficulty || 'medium', p: hasDeal ? result.dealPrice : null
+    };
+    const url = new URL('negotiate.html', location.href);
+    url.search = '';
+    url.searchParams.set('scenario', result.scenarioKey);
+    url.searchParams.set('vs', b64url(JSON.stringify(payload)));
+    const title = result.scenarioTitle || 'Mol Bhav';
+    const text = hasDeal
+      ? name + ' closed "' + title + '" at ' + fmt(result.dealPrice) + ' in Mol Bhav. Can you beat that?'
+      : name + ' tried "' + title + '" in Mol Bhav and could not close it. Can you do better?';
+    try{
+      if(navigator.share){
+        await navigator.share({ title: 'Mol Bhav challenge', text: text, url: url.toString() });
+        return;
+      }
+    }catch(e){ if(e && e.name === 'AbortError') return; }
+    try{
+      await navigator.clipboard.writeText(text + ' ' + url.toString());
+      showToast('Challenge link copied. Send it to a friend!');
+    }catch(e){
+      window.prompt('Copy this challenge link:', text + ' ' + url.toString());
+    }
+  }
   // ============================================================
   // BIGGER CONFETTI (win only)
   // ============================================================
