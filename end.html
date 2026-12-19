@@ -149,8 +149,10 @@
   display:flex;
   flex-direction:column;
   align-items:center;
-  justify-content:center;
+  justify-content:flex-start; /* 'center' clipped the top when content was taller than the screen */
 }
+.end-body.centered > :first-child{ margin-top:auto; }
+.end-body.centered > :last-child{ margin-bottom:auto; }
   /* ---- empty state ---- */
   .empty-state{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:40px 24px; gap:14px; }
   .empty-state p{ font-size:13.5px; color:rgba(255,255,255,0.7); line-height:1.5; }
@@ -376,6 +378,7 @@ html +=   '<button class="end-btn primary" id="tryAgainBtn" style="width:100%;">
 html += '</div>';
   }
   endBody.innerHTML = html;
+  endBody.scrollTop = 0;
 
   function escapeHtml(s){
     return String(s).replace(/[&<>"]/g, function(c){
@@ -598,6 +601,7 @@ html += '</div>';
   // ============================================================
   // WIN / LOSE JUICE
   // ============================================================
+   endBody.scrollTop = 0;
    if(win){ confettiBurst(60); setTimeout(function(){ confettiBurst(40); }, 1400); }
    else if(noDeal){ shakePhone(); }
    if(win) phone.classList.add('win-bg');
