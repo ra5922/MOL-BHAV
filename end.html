@@ -638,21 +638,16 @@ html += '</div>';
     document.getElementById('challengeBtn').addEventListener('click', challengeFriend);
   }
 
-  function b64url(str){
-    return btoa(unescape(encodeURIComponent(str))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-  }
   async function challengeFriend(){
     const input = document.getElementById('challengeName');
     const name = (input.value || '').replace(/[<>]/g,'').trim().slice(0,20) || 'A friend';
     try{ localStorage.setItem('molbhav_playerName', name); }catch(e){}
-    const payload = {
-      n: name, a: result.startingAsk, o: result.offer0, l: result.ownerLimit, e: result.effThreshold,
-      u: result.urgency, d: result.difficulty || 'medium', p: hasDeal ? result.dealPrice : null
-    };
+    const flag = { high:'h', medium:'m', low:'l' }[result.urgency] || 'm';
+    const dflag = { easy:'e', medium:'m', hard:'h' }[result.difficulty] || 'm';
+    const code = [ result.scenarioKey, result.startingAsk, result.offer0, result.ownerLimit,
+                   hasDeal ? result.dealPrice : 'x', flag + dflag, encodeURIComponent(name) ].join('.');
     const url = new URL('negotiate.html', location.href);
-    url.search = '';
-    url.searchParams.set('scenario', result.scenarioKey);
-    url.searchParams.set('vs', b64url(JSON.stringify(payload)));
+    url.search = '?c=' + code;
     const title = result.scenarioTitle || 'Mol Bhav';
     const text = hasDeal
       ? name + ' closed "' + title + '" at ' + fmt(result.dealPrice) + ' in Mol Bhav. Can you beat that?'

@@ -450,9 +450,31 @@ confirmOverlay.addEventListener('click', function(e){ if(e.target===confirmOverl
   // ============================================================
   const params = new URLSearchParams(window.location.search);
   let scenarioKey = params.get('scenario');
+  // Short challenge links look like ?c=rent.1450.1050.1100.1100.hm.Ridhima
+  const compact = params.get('c');
+  if(compact && !scenarioKey) scenarioKey = compact.split('.')[0];
   if(!scenarioKey || !SCENARIOS[scenarioKey]) scenarioKey = 'rent';
   // ---- Versus mode: ?vs=<encoded challenge from a friend> ----
+  // c = key.ask.offer.limit.price(or x).<urgency h/m/l><difficulty e/m/h>.name
+  function decodeCompact(c){
+    try{
+      const parts = c.split('.');
+      if(parts.length < 7) return null;
+      const key = parts[0];
+      if(key !== scenarioKey || !SCENARIOS[key]) return null;
+      const a = Number(parts[1]), o = Number(parts[2]), l = Number(parts[3]);
+      const p = parts[4] === 'x' ? null : Number(parts[4]);
+      if(![a,o,l].every(isFinite) || (p !== null && !isFinite(p))) return null;
+      const u = { h:'high', m:'medium', l:'low' }[parts[5].charAt(0)] || 'medium';
+      const d = { e:'easy', m:'medium', h:'hard' }[parts[5].charAt(1)] || 'medium';
+      const name = decodeURIComponent(parts.slice(6).join('.')).replace(/[<>]/g,'').slice(0,20) || 'A friend';
+      const rt = SCENARIOS[key].roundTo, gap = Math.abs(a - o);
+      const e = Math.max(rt, Math.round((gap * BASE_DEAL_THRESHOLD_PCT * DIFFICULTIES[d].thresholdMultiplier) / rt) * rt);
+      return { n:name, a:a, o:o, l:l, e:e, u:u, d:d, p:p };
+    }catch(err){ return null; }
+  }
   function decodeVersus(){
+    if(compact){ const r = decodeCompact(compact); if(r) return r; }
     try{
       const raw = params.get('vs');
       if(!raw) return null;
